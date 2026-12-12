@@ -45,10 +45,8 @@
       packages = forEachSystem (pkgs:
         let
           pkgs' = pkgs.extend importPnpmLock.overlays.default;
-          unwrapped = comment-checker.packages.${pkgs.stdenv.hostPlatform.system}.comment-checker;
-          sandboxed = pkgs.callPackage ./nix/comment-checker-sandbox.nix {
-            comment-checker = unwrapped;
-          };
+          unwrapped = comment-checker.packages.${pkgs.stdenv.hostPlatform.system}.comment-checker-unwrapped;
+          sandboxed = comment-checker.packages.${pkgs.stdenv.hostPlatform.system}.comment-checker;
           workspace = workspaceOf pkgs;
           own = {
             stryker = pkgs.callPackage ./nix/stryker.nix {

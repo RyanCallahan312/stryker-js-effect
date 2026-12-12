@@ -2,7 +2,7 @@
 title: An unvalidated path interpolated into a seatbelt profile can append its own grants
 date: 2026-09-13
 category: security-issues
-module: nix/comment-checker-sandbox.nix
+module: tool-sandbox lib/wrap-sandboxed.nix (upstream; this repo's nix/comment-checker-sandbox.nix was deleted)
 problem_type: security_issue
 component: tooling
 symptoms:
@@ -80,7 +80,7 @@ The Linux branch uses the same guard to decide whether to bind at all, which als
 
 ## Why This Works
 
-The guard admits only `[A-Za-z0-9_/.-]`, so no character that carries meaning to the SBPL parser can reach the profile. `/` and `$HOME` are refused for a different reason — read-only there is the whole filesystem or the whole home directory — and refusing them costs nothing operational, because the hook reads its payload on stdin and only needs file access for `--strip` and path-based lookups. A refused directory still runs the check; it loses file reads and says so on stderr, which is the channel the model reads.
+The guard admits only `[A-Za-z0-9_/.-]`, so no character that carries meaning to the SBPL parser can reach the profile. `/` and `$HOME` are refused for a different reason — read-only there is the whole filesystem or the whole home directory — and refusing them costs nothing operational, because the hook reads its payload on stdin and only needs file access for `--strip` and path-based lookups. A refused directory still runs the check; it loses file reads. The wrapper now lives upstream in tool-sandbox (`lib/wrap-sandboxed.nix`), which comment-checker's own package uses. It keeps the same character guard and runs a refused optional directory from an empty directory, but it no longer prints a line on stderr when it does.
 
 ## Prevention
 
