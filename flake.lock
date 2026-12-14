@@ -52,11 +52,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1794682988,
-        "narHash": "sha256-9x/0tizq1exCQxTec4xMDOj1biv5b2R6kWIi73P87zM=",
+        "lastModified": 1796207909,
+        "narHash": "sha256-9L6va7UrzL6BWLO084j63M/DQ40F9G7VHzvesun1D3k=",
         "owner": "bendlang",
         "repo": "bend",
-        "rev": "f0cf0a7c573145501981c44d9c33e326185f008e",
+        "rev": "698b3c9094b8b4d952e8e52568624b1a428e51c3",
         "type": "github"
       },
       "original": {
@@ -147,11 +147,11 @@
         "rust-overlay": "rust-overlay_8"
       },
       "locked": {
-        "lastModified": 1794548726,
-        "narHash": "sha256-tZ8LWVuUMyIolrJnFd6koGkNJr4qxK0i5A6zC2L062A=",
+        "lastModified": 1796256585,
+        "narHash": "sha256-L6ryWFAgrJ3LNJlKHBpp+6n8PvgeWt8vsArZjkEspUM=",
         "owner": "systemfsoftware",
         "repo": "comment-checker",
-        "rev": "f3fd49afd0f14fdf629197f1ff54aacebefe8f1d",
+        "rev": "c7ddc992921cd1dac995699867ecb8d05b2ac8e1",
         "type": "github"
       },
       "original": {
@@ -232,6 +232,25 @@
         "owner": "systemfsoftware",
         "repo": "dprint",
         "rev": "3dac8fdad07a5d9acee28d0ddc50502e1a275cff",
+        "type": "github"
+      },
+      "original": {
+        "owner": "systemfsoftware",
+        "repo": "dprint",
+        "type": "github"
+      }
+    },
+    "dprint_3": {
+      "inputs": {
+        "nixpkgs": "nixpkgs_8",
+        "rust-overlay": "rust-overlay_9"
+      },
+      "locked": {
+        "lastModified": 1796968765,
+        "narHash": "sha256-1ijrnloiDN22PzTr+1BKLK2T7RXPqvdtTHQ5k3Wuq5E=",
+        "owner": "systemfsoftware",
+        "repo": "dprint",
+        "rev": "79460d161694ca462c109b2b6023f4dda4296af9",
         "type": "github"
       },
       "original": {
@@ -517,6 +536,22 @@
         "type": "github"
       }
     },
+    "nixpkgs_8": {
+      "locked": {
+        "lastModified": 1795440876,
+        "narHash": "sha256-GW51Kwk3zVCD7/XRciUxdV0DIG+1RueWLbfdng2Y5Ss=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "332be32d7d0c4a8958a51915e145e99171b16107",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixpkgs-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
     "pnpm-release-management": {
       "inputs": {
         "bend": "bend",
@@ -591,17 +626,18 @@
       "inputs": {
         "bend": "bend_3",
         "comment-checker": "comment-checker_4",
+        "dprint": "dprint_3",
         "importPnpmLock": "importPnpmLock_6",
         "nixpkgs": [
           "nixpkgs"
         ]
       },
       "locked": {
-        "lastModified": 1794730617,
-        "narHash": "sha256-b2Ls2agkLUOHwQ2Jj0WOuMmIjzcldfBV+30tM/kGbWU=",
+        "lastModified": 1796969221,
+        "narHash": "sha256-Hngtm8TTEA1g+uYQ4EUrnZ0+UI+VjkN0qSgfu5GfO+8=",
         "owner": "systemfsoftware",
         "repo": "pnpm-release-management",
-        "rev": "cf65dc176c8430fece450b3ee439e1e1ff47b0d3",
+        "rev": "6af8731dbca7c13ce96668f11372fbb6306886e1",
         "type": "github"
       },
       "original": {
@@ -812,6 +848,28 @@
         "owner": "oxalica",
         "repo": "rust-overlay",
         "rev": "ed3a19fd0439ed618ec5fe1e12f0ba69a8be38b5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
+    "rust-overlay_9": {
+      "inputs": {
+        "nixpkgs": [
+          "pnpm-release-management",
+          "dprint",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795860178,
+        "narHash": "sha256-ohgonNy3+RvquNpQVDOiI7lanO246mw1qZ/RaBIXUFE=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "f88aa8dea8f4136a0897fd7baddb3a07481f29f6",
         "type": "github"
       },
       "original": {
