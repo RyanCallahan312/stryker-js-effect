@@ -13,7 +13,7 @@ catalog:
   "@effect/tsgo": ^0.63.0
   "@effect/platform-node": ^4.1.0
   "@effect/platform-node-shared": ^4.1.0
-  "@effect/vitest": ^4.1.0
+  "@effect/vitest": ^4.2.1
   "@effect/opentelemetry": ^4.1.0
   "@eslint-community/regexpp": ^4.12.2
   angular-html-parser: ~10.12.0
