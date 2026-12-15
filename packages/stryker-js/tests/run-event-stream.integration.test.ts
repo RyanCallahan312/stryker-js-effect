@@ -438,6 +438,32 @@ Feature('Streaming a run to machine readers')
     )
 
     scenario(
+      'A second drain replaces a longer progress stream from byte zero',
+      Gherkin.Do.pipe(
+        When('two runs write the same stream file')('text', () =>
+          Effect.scoped(Effect.gen(function*() {
+            const fs = yield* FileSystem.FileSystem
+            const path = yield* Path.Path
+            const directory = yield* fs.makeTempDirectoryScoped()
+            const file = path.join(directory, 'stream.jsonl')
+            const drain = yield* RunEvent.RunEventDrain
+            yield* drain.setProgressStreamFile(file)
+            const first = '{"_tag":"stream","schemaVersion":"10.0","runId":"first"}\ntail\n'
+            yield* drain.drainFramed(Stream.succeed(first), false)
+            const created = yield* fs.readFileString(file)
+            yield* drain.drainFramed(Stream.succeed('second\n'), false)
+            return { created: created === first, replaced: yield* fs.readFileString(file) }
+          })).pipe(
+            Effect.provide(RunEvent.RunEventDrain.layerFile.pipe(Layer.provideMerge(Engine.nodePlatformLayer))),
+            Effect.orDie,
+          )),
+        Then('only the second run remains')((s, expect) =>
+          expect(s.text).toEqual({ created: true, replaced: 'second\n' })
+        ),
+      ),
+    )
+
+    scenario(
       'A broken report sink beside a writable stream file is logged as a drain failure, never as a file failure',
       Gherkin.Do.pipe(
         Given('a machine run streaming to a writable file whose report sink always breaks')(

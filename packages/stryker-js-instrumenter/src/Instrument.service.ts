@@ -30,7 +30,7 @@ export type { InstrumenterOptions }
 export type { InstrumentFileSkip } from './Instrument.schema.js'
 
 const toSchemaFile = (file: File): S.Schema.Type<typeof FileSchema> => ({
-  name: Mutant.CanonicalFileName.make(file.name),
+  name: S.decodeSync(Mutant.CanonicalFileName)(file.name),
   content: file.content,
   mutate: file.mutate,
 })

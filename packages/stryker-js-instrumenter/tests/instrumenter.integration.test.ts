@@ -262,6 +262,23 @@ Feature('Instrumenter characterization')
   .withLayer(Layer.empty)
   .body(({ scenario }) => {
     scenario(
+      'Windows and POSIX sources keep canonical names on both files and mutants',
+      Gherkin.Do.pipe(
+        When('both modules are instrumented')('result', () =>
+          Instrument.instrument(
+            ['C:\\src\\a.ts', '/src/b.ts'].map((name) => ({ name, content: 'export const a = true', mutate: true })),
+            stockOptions({ ignorers: [], excludedMutations: [] }),
+          )),
+        Then('the mutant names match the returned file names')(({ result }, expect) =>
+          expect({
+            files: result.files.map((file) => file.name).sort(),
+            mutants: [...new Set(result.mutants.map((mutant) => mutant.fileName))].sort(),
+          }).toEqual({ files: ['/src/b.ts', 'C:/src/a.ts'], mutants: ['/src/b.ts', 'C:/src/a.ts'] })
+        ),
+      ),
+    )
+
+    scenario(
       'The baseline snippet yields thirteen mutants across six families',
       Gherkin.Do.pipe(
         Given('the baseline source')('source', () => Effect.succeed(PROBE_SOURCE)),

@@ -61,7 +61,7 @@ const priorMutantsOf = (text: string, basePath: string): ReadonlyArray<typeof Pr
         return fileResult.mutants.map((mutant): typeof PriorMutantShape.Type => ({
           _tag: 'Mutant',
           id: mutant.id,
-          fileName: Mutant.CanonicalFileName.make(fileName),
+          fileName: S.decodeSync(Mutant.CanonicalFileName)(fileName),
           mutatorName: Mutant.MutatorName.make(mutant.mutatorName),
           replacement: mutant.replacement ?? mutant.mutatorName,
           location: mutant.location,
@@ -97,3 +97,22 @@ export const mutantRerunAdmissionCell = Sandwich.named(SpanTaxonomy.Spans.rerun.
     CommandRejected: ({ issue }) =>
       Effect.fail(RerunRefused.make({ exitClass: 'ConfigError', unknownIds: [], reason: issue })),
   })
+
+if (import.meta.vitest !== void 0) {
+  const { it } = await import('@systemfsoftware/vitest')
+
+  it.prop(
+    '∀root_Rerun_≡CanonicalAbsoluteAndRelativeNames',
+    { of: [S.Int], subject: priorMutantsOf },
+    (subject, [id]) => {
+      const location = { start: { line: 1, column: 1 }, end: { line: 1, column: 5 } }
+      const mutant = { id: '0000000000000001', mutatorName: 'BooleanLiteral', status: 'Survived', location }
+      const text = JSON.stringify({ files: { 'src/a.ts': { source: 'true', mutants: [mutant] } } })
+      return ([[`C:\\work\\${id}`, `C:/work/${id}`], [`/work/${id}`, `/work/${id}`]] as const).every(([base, root]) =>
+        subject(text, base).some((prior) =>
+          prior.fileName === `${root}/src/a.ts` && prior.relativeFileName === 'src/a.ts'
+        )
+      )
+    },
+  )
+}

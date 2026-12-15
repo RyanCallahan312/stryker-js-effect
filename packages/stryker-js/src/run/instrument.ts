@@ -5,6 +5,7 @@ import * as Array from 'effect/Array'
 import * as Effect from 'effect/Effect'
 import { absurd, dual } from 'effect/Function'
 import * as Option from 'effect/Option'
+import * as Path from 'effect/Path'
 import * as Queue from 'effect/Queue'
 import * as Result from 'effect/Result'
 
@@ -67,6 +68,7 @@ const mergeInstrumentedFile = (input: { readonly project: Project; readonly file
 const withInstrumentedFiles = (
   project: Project,
   instrumented: Iterable<{ readonly name: string; readonly content: string }>,
+  separator: string,
 ): Project =>
   Array.reduce(
     [...instrumented],
@@ -74,7 +76,7 @@ const withInstrumentedFiles = (
     (current, { name, content }) =>
       Option.getOrElse(
         Option.map(
-          Option.fromUndefinedOr(current.files.get(name)),
+          Option.fromUndefinedOr(current.files.get(name.replaceAll('/', separator))),
           (existing) => mergeInstrumentedFile({ project: current, file: { ...existing, content } }),
         ),
         () => current,
@@ -119,8 +121,9 @@ export const instrumentFiles = Effect.fnUntraced(function*(
     readonly instrumentedProject: Project
   },
   StageError,
-  ProjectFiles
+  ProjectFiles | Path.Path
 > {
+  const path = yield* Path.Path
   const files = yield* ProjectFiles
   const filesToMutate = yield* Effect.map(
     files.readAll(command.project.filesToMutate.values()),
@@ -135,7 +138,7 @@ export const instrumentFiles = Effect.fnUntraced(function*(
   return {
     filesToMutate,
     instrumentResult,
-    instrumentedProject: withInstrumentedFiles(command.project, instrumentResult.files),
+    instrumentedProject: withInstrumentedFiles(command.project, instrumentResult.files, path.sep),
   }
 })
 
@@ -214,7 +217,7 @@ if (import.meta.vitest !== void 0) {
     instrumented: readonly { readonly name: string; readonly content: string }[],
   ): boolean => {
     const project = projectOf(seeds)
-    const folded = fold(project, instrumented)
+    const folded = fold(project, instrumented, '/')
     const updates = new Map(instrumented.map(({ name, content }) => [name, content]))
     const initial = [...project.files.values()]
     const mutatable = initial.filter((file) => file.mutate !== false)
@@ -242,6 +245,17 @@ if (import.meta.vitest !== void 0) {
       content: Schema.String.pipe(Schema.check(Schema.isMaxLength(64))),
     }),
   ).pipe(Schema.check(Schema.isMaxLength(64)))
+
+  it.prop(
+    '∀content_Instrumentation_≡NativeProjectKeys',
+    { of: [Schema.String], subject: withInstrumentedFiles },
+    (subject, [content]) => {
+      const name = 'C:\\src\\math.ts'
+      const project = projectOf([{ name, mutate: true, content: undefined, originalContent: undefined }])
+      const folded = subject(project, [{ name: 'C:/src/math.ts', content }], '\\')
+      return [folded.files, folded.filesToMutate].every((files) => files.get(name)?.content === content)
+    },
+  )
 
   it.prop(
     '∀files_Instrumentation_≡LastContentWins',

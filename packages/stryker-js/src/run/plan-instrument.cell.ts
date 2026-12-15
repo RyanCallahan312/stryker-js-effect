@@ -3,6 +3,7 @@ import { SpanTaxonomy } from '@systemfsoftware/stryker-js-cli-contract'
 import type { Instrument } from '@systemfsoftware/stryker-js-instrumenter'
 import type { Mutant, Options } from '@systemfsoftware/stryker-js-plugin-interface'
 import * as Effect from 'effect/Effect'
+import type * as Path from 'effect/Path'
 
 import type { IncrementalReportDiscard } from '../admit-incremental-report.workflow.js'
 import { InstrumentCommand, planInstrumentation } from '../plan-instrumentation.workflow.js'
@@ -63,7 +64,7 @@ export const planInstrumentCell: Cell.Cell<
   PrepareForInstrument,
   PlanInstrumentDone,
   StageError,
-  PhaseClock | RunEnvironment | ProjectFiles | RunEvents
+  PhaseClock | RunEnvironment | ProjectFiles | RunEvents | Path.Path
 > = Sandwich.named(SpanTaxonomy.Spans.instrument.name)(readPlanInstrument).decide(planInstrumentation).write({
   InPlaceInstrument: (_decision, raw) => writePlanInstrument(raw),
   EphemeralInstrument: (_decision, raw) => writePlanInstrument(raw),

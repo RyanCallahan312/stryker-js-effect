@@ -10,6 +10,7 @@ import * as Layer from 'effect/Layer'
 import * as Match from 'effect/Match'
 import * as Option from 'effect/Option'
 import * as Path from 'effect/Path'
+import * as Predicate from 'effect/Predicate'
 import * as Queue from 'effect/Queue'
 import * as Ref from 'effect/Ref'
 import * as Result from 'effect/Result'
@@ -221,8 +222,18 @@ const claimHandle = (handle: FileSystem.File, fileName: string) =>
     Effect.as(handle),
   )
 
-const openStreamFile = (fs: FileSystem.FileSystem, fileName: string) =>
-  fs.open(fileName, { flag: 'a+' }).pipe(Effect.flatMap((handle) => claimHandle(handle, fileName)))
+const openStreamFile = (fs: FileSystem.FileSystem, path: Path.Path, fileName: string) =>
+  Boolean.match(path.sep === '\\', {
+    // Windows append handles cannot truncate. Exclusive creation never clobbers a racing writer.
+    onTrue: () =>
+      fs.open(fileName, { flag: 'r+' }).pipe(
+        Effect.catchIf(
+          (error) => Predicate.isTagged(error.reason, 'NotFound'),
+          () => fs.open(fileName, { flag: 'wx+' }),
+        ),
+      ),
+    onFalse: () => fs.open(fileName, { flag: 'a+' }),
+  }).pipe(Effect.flatMap((handle) => claimHandle(handle, fileName)))
 
 const drainToSinks = Effect.fn(SpanTaxonomy.Spans.runEventStreamDrainToSinks.name)(function*(
   fs: FileSystem.FileSystem,
@@ -235,7 +246,7 @@ const drainToSinks = Effect.fn(SpanTaxonomy.Spans.runEventStreamDrainToSinks.nam
   yield* Effect.scoped(
     Effect.gen(function*() {
       const opened = yield* fs.makeDirectory(path.dirname(fileName), { recursive: true }).pipe(
-        Effect.andThen(openStreamFile(fs, fileName)),
+        Effect.andThen(openStreamFile(fs, path, fileName)),
         Effect.tapError(logFileFailure),
         Effect.option,
       )
