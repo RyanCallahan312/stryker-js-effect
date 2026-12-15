@@ -148,6 +148,9 @@ const relatedFilesOf = <A>(
       ),
   })
 
+const testModuleIds = (ids: readonly string[], projectRoot: string, pathService: Path.Path) =>
+  ids.map((id) => pathService.resolve(projectRoot, fromTestId(id).file).replaceAll(pathService.sep, '/'))
+
 /** A run limited to specific test ids starts exactly those files under a name pattern. */
 const testIdPlan = (
   testIds: readonly string[] | undefined,
@@ -158,7 +161,7 @@ const testIdPlan = (
     Option.filter(Option.fromNullishOr(testIds), (ids) => ids.length > 0),
     (ids) => ({
       testNamePattern: new RegExp(ids.map((id) => RegExp.escape(fromTestId(id).name)).join('|')),
-      testFiles: ids.map((id) => pathService.resolve(projectRoot, fromTestId(id).file)),
+      testFiles: testModuleIds(ids, projectRoot, pathService),
     }),
   )
 
@@ -167,7 +170,11 @@ const runFilterPlan = (filter: RunFilter, projectRoot: string, pathService: Path
   return {
     testNamePattern: Option.getOrUndefined(Option.map(plan, (value) => value.testNamePattern)),
     testFiles: Option.match(plan, {
-      onNone: () => Option.getOrUndefined(Option.map(Option.fromNullishOr(filter.testFiles), (files) => [...files])),
+      onNone: () =>
+        Option.getOrUndefined(
+          Option.map(Option.fromNullishOr(filter.testFiles), (files) =>
+            files.map((file) => file.replaceAll(pathService.sep, '/'))),
+        ),
       onSome: (value) => value.testFiles,
     }),
   }
@@ -307,7 +314,7 @@ export const make = Effect.fn(SpanTaxonomy.Spans.vitestRunnerMake.name)(function
           Option.getOrElse(
             Option.map(
               Option.fromNullishOr(filter.priorKillerTestIds),
-              (ids) => ids.map((id) => pathService.resolve(projectRoot, fromTestId(id).file)),
+              (ids) => testModuleIds(ids, projectRoot, pathService),
             ),
             () => [],
           ),
@@ -484,3 +491,25 @@ export const make = Effect.fn(SpanTaxonomy.Spans.vitestRunnerMake.name)(function
     dispose: session.close,
   })
 })
+
+if (import.meta.vitest !== void 0) {
+  const { it } = await import('@systemfsoftware/vitest')
+  const { NodePath } = await import('@effect/platform-node')
+  const windows = Effect.runSync(Effect.provide(Path.Path, NodePath.layerWin32))
+  const posix = Effect.runSync(Effect.provide(Path.Path, NodePath.layerPosix))
+
+  it.prop(
+    '∀id_TestFilters_≡VitestModuleIds',
+    { of: [S.Int], subject: runFilterPlan },
+    (subject, [id]) => {
+      const file = `src/${id}.test.ts`
+      const testIds = [`${file}#suite#test`]
+      const testFiles = [windows.resolve('C:\\work', file)]
+      return ([
+        [subject({ testIds }, 'C:\\work', windows), `C:/work/${file}`],
+        [subject({ testFiles }, 'C:\\work', windows), `C:/work/${file}`],
+        [subject({ testIds }, '/work', posix), `/work/${file}`],
+      ] as const).every(([plan, expected]) => plan.testFiles?.[0] === expected)
+    },
+  )
+}

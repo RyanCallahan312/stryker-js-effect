@@ -18,11 +18,20 @@ const isSkippedMode = (mode: string | undefined): boolean =>
     onSome: (present) => SKIPPED_MODES[present] === true,
   })
 
+const normalizeWindowsPrefix = (value: string): string =>
+  value.replace(/^[A-Za-z]:/, (drive) => drive.toLowerCase()).replaceAll('\\', '/')
+
 const stripProjectRoot = (file: string, projectRoot: string): string =>
-  Boolean.match(file.startsWith(projectRoot), {
-    onTrue: () => file.slice(projectRoot.length),
-    onFalse: () => file,
-  })
+  Boolean.match(
+    Boolean.match(projectRoot.startsWith('/'), {
+      onTrue: () => file.startsWith(projectRoot),
+      onFalse: () => normalizeWindowsPrefix(file).startsWith(normalizeWindowsPrefix(projectRoot)),
+    }),
+    {
+      onTrue: () => file.slice(projectRoot.length),
+      onFalse: () => file,
+    },
+  )
 
 const projectRelativePath = (file: string): string => file.replace(/^[/\\]+/, '').replaceAll('\\', '/')
 
@@ -115,6 +124,21 @@ if (import.meta.vitest !== void 0) {
     records: [record],
     fileFailures: [],
   })
+
+  it.prop(
+    '∀name_TestId_≡ProjectRelativeAcrossSeparators',
+    { of: [S.String], subject: interpretVitestTestRun },
+    (subject, [name]) =>
+      [
+        ['C:\\work\\app', 'C:/work/app'],
+        ['C:\\work\\app', 'c:/work/app'],
+        ['c:\\work\\app', 'C:/work/app'],
+        ['/work/app', '/work/app'],
+      ].every(([root, prefix]) => {
+        const record = { fileName: `${prefix}/src/math.test.ts`, name, fullTestName: name, suiteNames: [] }
+        return subject(singleRecordRun(record, root))[0].id === `src/math.test.ts#${name}`
+      }),
+  )
 
   it.prop(
     '∀r_TestRecord_≡FullTestNameOrSuitePath',
