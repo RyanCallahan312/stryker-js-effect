@@ -9,6 +9,7 @@ import type * as ChildProcessSpawner from 'effect/process/ChildProcessSpawner'
 import * as S from 'effect/Schema'
 
 import { normalizeEmit } from './emit-text.js'
+import { NodeExecutable } from './node-platform.js'
 
 export interface TceEmitRequest {
   readonly tsconfigFile: string
@@ -102,11 +103,12 @@ const runEmit = (
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const cli = yield* cliPathOf
+    const node = yield* NodeExecutable
     const files = yield* writeInputs(request, directory)
     const layout = everyEmitUnderOutDir(path, directory)
     yield* fs.writeFileString(path.join(directory, 'tsconfig.json'), yield* tsconfigTextOf(request, layout, files))
     yield* Effect.scoped(
-      ChildProcess.make(cli, ['-p', path.join(directory, 'tsconfig.json')], {
+      ChildProcess.make(node, [cli, '-p', path.join(directory, 'tsconfig.json')], {
         cwd: directory,
         stdout: 'ignore',
         stderr: 'ignore',

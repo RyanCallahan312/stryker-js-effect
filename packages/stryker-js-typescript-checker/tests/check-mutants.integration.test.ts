@@ -348,7 +348,7 @@ const checkPathsProject = (
       files,
       (name) => fs.stat(pathService.join(directory, name)).pipe(Effect.map((info) => info.type === 'File')),
     )
-    return { ...observation, files: [...regular].sort() }
+    return { ...observation, files: regular.map((name) => name.replaceAll('\\', '/')).sort() }
   })).pipe(Effect.orDie)
 
 Feature('Deciding every TypeScript mutant on its own', { timeout: 120_000 })
