@@ -125,28 +125,109 @@ if (import.meta.vitest !== void 0) {
     fileFailures: [],
   })
 
+  type PathSpelling = {
+    readonly windows: boolean
+    readonly drive: string
+    readonly rootCase: boolean
+    readonly fileCase: boolean
+    readonly rootSeparator: string
+    readonly fileSeparator: string
+    readonly segments: ReadonlyArray<number>
+    readonly fileIndex: number
+  }
+
+  const driveOf = (letter: string, upper: boolean): string => (upper ? letter : letter.toLowerCase())
+
+  const directoriesOf = (values: ReadonlyArray<number>): ReadonlyArray<string> =>
+    values.map((value, index) => `d${index}_${value}`)
+
+  const relativeFileOf = (index: number): string => `src/math_${index}.test.ts`
+
+  const rootOf = (spelling: PathSpelling): string =>
+    spelling.windows
+      ? `${driveOf(spelling.drive, spelling.rootCase)}:${
+        directoriesOf(spelling.segments).map((dir) => `${spelling.rootSeparator}${dir}`).join('')
+      }`
+      : `/${directoriesOf(spelling.segments).join('/')}`
+
+  const fileNameOf = (spelling: PathSpelling): string =>
+    spelling.windows
+      ? `${driveOf(spelling.drive, spelling.fileCase)}:${
+        directoriesOf(spelling.segments).map((dir) => `${spelling.fileSeparator}${dir}`).join('')
+      }${spelling.fileSeparator}${relativeFileOf(spelling.fileIndex).replaceAll('/', spelling.fileSeparator)}`
+      : `${rootOf(spelling)}/${relativeFileOf(spelling.fileIndex)}`
+
   it.prop(
-    '∀name_TestId_≡ProjectRelativeAcrossSeparators',
-    { of: [S.String], subject: interpretVitestTestRun },
-    (subject, [name]) =>
-      [
-        ['C:\\work\\app', 'C:/work/app'],
-        ['C:\\work\\app', 'c:/work/app'],
-        ['c:\\work\\app', 'C:/work/app'],
-        ['/work/app', '/work/app'],
-      ].every(([root, prefix]) => {
-        const record = { fileName: `${prefix}/src/math.test.ts`, name, fullTestName: name, suiteNames: [] }
-        return subject(singleRecordRun(record, root))[0].id === `src/math.test.ts#${name}`
-      }),
+    '∀f_TestRun_≡ProjectRelativeIdAcrossRootSpellings',
+    {
+      of: {
+        windows: S.Boolean,
+        drive: S.Literals([
+          'A',
+          'B',
+          'C',
+          'D',
+          'E',
+          'F',
+          'G',
+          'H',
+          'I',
+          'J',
+          'K',
+          'L',
+          'M',
+          'N',
+          'O',
+          'P',
+          'Q',
+          'R',
+          'S',
+          'T',
+          'U',
+          'V',
+          'W',
+          'X',
+          'Y',
+          'Z',
+        ]),
+        rootCase: S.Boolean,
+        fileCase: S.Boolean,
+        rootSeparator: S.Literals(['\\', '/']),
+        fileSeparator: S.Literals(['\\', '/']),
+        segments: S.NonEmptyArray(S.Int),
+        fileIndex: S.Int,
+        name: S.String,
+      },
+      subject: interpretVitestTestRun,
+    },
+    (subject, spelling) => {
+      const record = {
+        fileName: fileNameOf(spelling),
+        name: spelling.name,
+        fullTestName: spelling.name,
+        suiteNames: [],
+      }
+      return subject(singleRecordRun(record, rootOf(spelling)))[0].id ===
+        `${relativeFileOf(spelling.fileIndex)}#${spelling.name}`
+    },
   )
 
   it.prop(
     '∀r_TestRecord_≡FullTestNameOrSuitePath',
-    { of: [Records.VitestTestRecord, S.String], subject: interpretVitestTestRun },
+    {
+      of: [Records.VitestTestRecord, S.String],
+      subject: interpretVitestTestRun,
+      cover: {
+        named: [(value) => typeof value !== 'string' && value.fullTestName !== undefined, 0.05],
+        composed: [(value) => typeof value !== 'string' && value.fullTestName === undefined, 0.05],
+      },
+    },
     (subject, [record, projectRoot]) => {
       const [only] = subject(singleRecordRun(record, projectRoot))
-      const composed = [...record.suiteNames, record.name].join(' > ').trim()
-      return only.name === Option.getOrElse(Option.fromNullishOr(record.fullTestName), () => composed)
+      if (record.fullTestName !== undefined) {
+        return only.name === record.fullTestName
+      }
+      return only.name === [...record.suiteNames, record.name].join(' > ').trim()
     },
   )
 
@@ -155,7 +236,8 @@ if (import.meta.vitest !== void 0) {
     { of: [Records.VitestTestRecord, S.String], subject: interpretVitestTestRun },
     (subject, [record, projectRoot]) => {
       const [only] = subject(singleRecordRun(record, projectRoot))
-      return (only.status === 'skipped') === (isSkippedMode(record.mode) || isSkippedMode(record.state))
+      const isSkipped = S.is(S.Literals(['skip', 'todo']))
+      return (only.status === 'skipped') === (isSkipped(record.mode) || isSkipped(record.state))
     },
   )
 
@@ -170,10 +252,18 @@ if (import.meta.vitest !== void 0) {
 
   it.prop(
     '∀r_TestRecord_≡TimeSpentIsDurationOrZero',
-    { of: [Records.VitestTestRecord, S.String], subject: interpretVitestTestRun },
+    {
+      of: [Records.VitestTestRecord, S.String],
+      subject: interpretVitestTestRun,
+      cover: {
+        specified: [(value) => typeof value !== 'string' && value.durationMs !== undefined, 0.05],
+        defaulted: [(value) => typeof value !== 'string' && value.durationMs === undefined, 0.05],
+      },
+    },
     (subject, [record, projectRoot]) => {
       const [only] = subject(singleRecordRun(record, projectRoot))
-      return only.timeSpentMs === Option.getOrElse(Option.fromNullishOr(record.durationMs), () => 0)
+      const expected = record.durationMs === undefined ? 0 : record.durationMs
+      return only.timeSpentMs === expected
     },
   )
 

@@ -495,21 +495,112 @@ export const make = Effect.fn(SpanTaxonomy.Spans.vitestRunnerMake.name)(function
 if (import.meta.vitest !== void 0) {
   const { it } = await import('@systemfsoftware/vitest')
   const { NodePath } = await import('@effect/platform-node')
-  const windows = Effect.runSync(Effect.provide(Path.Path, NodePath.layerWin32))
-  const posix = Effect.runSync(Effect.provide(Path.Path, NodePath.layerPosix))
+  const windowsPath = Effect.runSync(Effect.provide(Path.Path, NodePath.layerWin32))
+  const posixPath = Effect.runSync(Effect.provide(Path.Path, NodePath.layerPosix))
+
+  type PathSpelling = {
+    readonly windows: boolean
+    readonly drive: string
+    readonly rootCase: boolean
+    readonly fileCase: boolean
+    readonly rootSeparator: string
+    readonly fileSeparator: string
+    readonly segments: ReadonlyArray<number>
+    readonly fileIndex: number
+  }
+  type FilterSpelling = PathSpelling & { readonly byTestId: boolean; readonly name: string }
+
+  const driveOf = (letter: string, upper: boolean): string => (upper ? letter : letter.toLowerCase())
+
+  const directoriesOf = (values: ReadonlyArray<number>): ReadonlyArray<string> =>
+    values.map((value, index) => `d${index}_${value}`)
+
+  const relativeFileOf = (index: number): string => `src/math_${index}.test.ts`
+
+  const rootOf = (spelling: PathSpelling): string =>
+    spelling.windows
+      ? `${driveOf(spelling.drive, spelling.rootCase)}:${
+        directoriesOf(spelling.segments).map((dir) => `${spelling.rootSeparator}${dir}`).join('')
+      }`
+      : `/${directoriesOf(spelling.segments).join('/')}`
+
+  const nativeFileOf = (spelling: PathSpelling): string =>
+    spelling.windows
+      ? `${driveOf(spelling.drive, spelling.fileCase)}:${
+        directoriesOf(spelling.segments).map((dir) => `${spelling.fileSeparator}${dir}`).join('')
+      }${spelling.fileSeparator}${relativeFileOf(spelling.fileIndex).replaceAll('/', spelling.fileSeparator)}`
+      : `${rootOf(spelling)}/${relativeFileOf(spelling.fileIndex)}`
+
+  const filterOf = (spelling: FilterSpelling): RunFilter =>
+    spelling.byTestId
+      ? { testIds: [`${relativeFileOf(spelling.fileIndex)}#suite#${spelling.name}`] }
+      : { testFiles: [nativeFileOf(spelling)] }
+
+  const idModuleIdOf = (spelling: FilterSpelling): string =>
+    spelling.windows
+      ? `${driveOf(spelling.drive, spelling.rootCase)}:/${directoriesOf(spelling.segments).join('/')}/${
+        relativeFileOf(spelling.fileIndex)
+      }`
+      : `${rootOf(spelling)}/${relativeFileOf(spelling.fileIndex)}`
+
+  const fileModuleIdOf = (spelling: FilterSpelling): string =>
+    spelling.windows ? nativeFileOf(spelling).replaceAll('\\', '/') : nativeFileOf(spelling)
+
+  const expectedModuleIdOf = (spelling: FilterSpelling): string =>
+    spelling.byTestId ? idModuleIdOf(spelling) : fileModuleIdOf(spelling)
+
+  const pathServiceOf = (spelling: FilterSpelling): Path.Path => spelling.windows ? windowsPath : posixPath
+
+  const isSingleModule = (files: ReadonlyArray<string> | undefined): files is readonly [string] =>
+    files !== undefined && files.length === 1
 
   it.prop(
-    '∀id_TestFilters_≡VitestModuleIds',
-    { of: [S.Int], subject: runFilterPlan },
-    (subject, [id]) => {
-      const file = `src/${id}.test.ts`
-      const testIds = [`${file}#suite#test`]
-      const testFiles = [windows.resolve('C:\\work', file)]
-      return ([
-        [subject({ testIds }, 'C:\\work', windows), `C:/work/${file}`],
-        [subject({ testFiles }, 'C:\\work', windows), `C:/work/${file}`],
-        [subject({ testIds }, '/work', posix), `/work/${file}`],
-      ] as const).every(([plan, expected]) => plan.testFiles?.[0] === expected)
+    '∀f_RunFilter_≡ModuleIdsUseForwardSlashes',
+    {
+      of: {
+        windows: S.Boolean,
+        drive: S.Literals([
+          'A',
+          'B',
+          'C',
+          'D',
+          'E',
+          'F',
+          'G',
+          'H',
+          'I',
+          'J',
+          'K',
+          'L',
+          'M',
+          'N',
+          'O',
+          'P',
+          'Q',
+          'R',
+          'S',
+          'T',
+          'U',
+          'V',
+          'W',
+          'X',
+          'Y',
+          'Z',
+        ]),
+        rootCase: S.Boolean,
+        fileCase: S.Boolean,
+        rootSeparator: S.Literals(['\\', '/']),
+        fileSeparator: S.Literals(['\\', '/']),
+        segments: S.NonEmptyArray(S.Int),
+        fileIndex: S.Int,
+        byTestId: S.Boolean,
+        name: S.String,
+      },
+      subject: runFilterPlan,
+    },
+    (subject, spelling) => {
+      const plan = subject(filterOf(spelling), rootOf(spelling), pathServiceOf(spelling))
+      return isSingleModule(plan.testFiles) && plan.testFiles[0] === expectedModuleIdOf(spelling)
     },
   )
 }
