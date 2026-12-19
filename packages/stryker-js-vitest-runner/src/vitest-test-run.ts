@@ -21,17 +21,20 @@ const isSkippedMode = (mode: string | undefined): boolean =>
 const normalizeWindowsPrefix = (value: string): string =>
   value.replace(/^[A-Za-z]:/, (drive) => drive.toLowerCase()).replaceAll('\\', '/')
 
+const projectRootMatches = (file: string, projectRoot: string): boolean =>
+  Boolean.match(projectRoot.startsWith('/'), {
+    onTrue: () => file.startsWith(projectRoot),
+    onFalse: () => normalizeWindowsPrefix(file).startsWith(normalizeWindowsPrefix(projectRoot)),
+  })
+
+const isProjectRootBoundary = (file: string, projectRoot: string): boolean =>
+  /(?:^|[\\/])$/.test(projectRoot) || /^(?:$|[\\/])/.test(file.slice(projectRoot.length))
+
 const stripProjectRoot = (file: string, projectRoot: string): string =>
-  Boolean.match(
-    Boolean.match(projectRoot.startsWith('/'), {
-      onTrue: () => file.startsWith(projectRoot),
-      onFalse: () => normalizeWindowsPrefix(file).startsWith(normalizeWindowsPrefix(projectRoot)),
-    }),
-    {
-      onTrue: () => file.slice(projectRoot.length),
-      onFalse: () => file,
-    },
-  )
+  Boolean.match(projectRootMatches(file, projectRoot) && isProjectRootBoundary(file, projectRoot), {
+    onTrue: () => file.slice(projectRoot.length),
+    onFalse: () => file,
+  })
 
 const projectRelativePath = (file: string): string => file.replace(/^[/\\]+/, '').replaceAll('\\', '/')
 
@@ -125,90 +128,91 @@ if (import.meta.vitest !== void 0) {
     fileFailures: [],
   })
 
-  type PathSpelling = {
-    readonly windows: boolean
-    readonly drive: string
+  type WindowsSpelling = {
     readonly rootCase: boolean
     readonly fileCase: boolean
     readonly rootSeparator: string
     readonly fileSeparator: string
     readonly segments: ReadonlyArray<number>
     readonly fileIndex: number
+    readonly name: string
   }
 
-  const driveOf = (letter: string, upper: boolean): string => (upper ? letter : letter.toLowerCase())
+  const WindowsSpellingSchema = {
+    rootCase: S.Boolean,
+    fileCase: S.Boolean,
+    rootSeparator: S.Literals(['\\', '/']),
+    fileSeparator: S.Literals(['\\', '/']),
+    segments: S.NonEmptyArray(S.Int),
+    fileIndex: S.Int,
+    name: S.String,
+  }
+
+  const singleResultMatches = (
+    results: readonly TestResultEncoded[],
+    matches: (only: TestResultEncoded) => boolean,
+  ): boolean => results.length === 1 && matches(results[0])
+
+  const skippedModes = S.is(S.Literals(['skip', 'todo']))
 
   const directoriesOf = (values: ReadonlyArray<number>): ReadonlyArray<string> =>
     values.map((value, index) => `d${index}_${value}`)
 
   const relativeFileOf = (index: number): string => `src/math_${index}.test.ts`
 
-  const rootOf = (spelling: PathSpelling): string =>
-    spelling.windows
-      ? `${driveOf(spelling.drive, spelling.rootCase)}:${
-        directoriesOf(spelling.segments).map((dir) => `${spelling.rootSeparator}${dir}`).join('')
-      }`
-      : `/${directoriesOf(spelling.segments).join('/')}`
+  const windowsRootOf = (spelling: WindowsSpelling): string =>
+    `${spelling.rootCase ? 'C' : 'c'}:${
+      directoriesOf(spelling.segments).map((dir) => `${spelling.rootSeparator}${dir}`).join('')
+    }`
 
-  const fileNameOf = (spelling: PathSpelling): string =>
-    spelling.windows
-      ? `${driveOf(spelling.drive, spelling.fileCase)}:${
-        directoriesOf(spelling.segments).map((dir) => `${spelling.fileSeparator}${dir}`).join('')
-      }${spelling.fileSeparator}${relativeFileOf(spelling.fileIndex).replaceAll('/', spelling.fileSeparator)}`
-      : `${rootOf(spelling)}/${relativeFileOf(spelling.fileIndex)}`
+  const windowsFileOf = (spelling: WindowsSpelling, suffix: string): string =>
+    `${spelling.fileCase ? 'C' : 'c'}:${
+      directoriesOf(spelling.segments).map((dir) => `${spelling.fileSeparator}${dir}`).join('')
+    }${suffix}${spelling.fileSeparator}${relativeFileOf(spelling.fileIndex).replaceAll('/', spelling.fileSeparator)}`
 
   it.prop(
     '∀f_TestRun_≡ProjectRelativeIdAcrossRootSpellings',
-    {
-      of: {
-        windows: S.Boolean,
-        drive: S.Literals([
-          'A',
-          'B',
-          'C',
-          'D',
-          'E',
-          'F',
-          'G',
-          'H',
-          'I',
-          'J',
-          'K',
-          'L',
-          'M',
-          'N',
-          'O',
-          'P',
-          'Q',
-          'R',
-          'S',
-          'T',
-          'U',
-          'V',
-          'W',
-          'X',
-          'Y',
-          'Z',
-        ]),
-        rootCase: S.Boolean,
-        fileCase: S.Boolean,
-        rootSeparator: S.Literals(['\\', '/']),
-        fileSeparator: S.Literals(['\\', '/']),
-        segments: S.NonEmptyArray(S.Int),
-        fileIndex: S.Int,
-        name: S.String,
-      },
-      subject: interpretVitestTestRun,
-    },
+    { of: WindowsSpellingSchema, subject: interpretVitestTestRun },
     (subject, spelling) => {
       const record = {
-        fileName: fileNameOf(spelling),
+        fileName: windowsFileOf(spelling, ''),
         name: spelling.name,
         fullTestName: spelling.name,
         suiteNames: [],
       }
-      return subject(singleRecordRun(record, rootOf(spelling)))[0].id ===
-        `${relativeFileOf(spelling.fileIndex)}#${spelling.name}`
+      return singleResultMatches(
+        subject(singleRecordRun(record, windowsRootOf(spelling))),
+        (only) => only.id === `${relativeFileOf(spelling.fileIndex)}#${spelling.name}`,
+      )
+    },
+  )
+
+  it.prop(
+    '∀f_TestRun_≡SiblingRootIsNotStripped',
+    { of: WindowsSpellingSchema, subject: interpretVitestTestRun },
+    (subject, spelling) => {
+      const file = windowsFileOf(spelling, '2')
+      const record = { fileName: file, name: spelling.name, fullTestName: spelling.name, suiteNames: [] }
+      return singleResultMatches(
+        subject(singleRecordRun(record, windowsRootOf(spelling))),
+        (only) => only.id === `${file.replaceAll('\\', '/')}#${spelling.name}`,
+      )
+    },
+  )
+
+  it.prop(
+    '∀f_TestRun_≡ProjectRelativePosixId',
+    {
+      of: { segments: S.NonEmptyArray(S.Int), fileIndex: S.Int, name: S.String },
+      subject: interpretVitestTestRun,
+    },
+    (subject, { segments, fileIndex, name }) => {
+      const root = `/${directoriesOf(segments).join('/')}`
+      const record = { fileName: `${root}/${relativeFileOf(fileIndex)}`, name, fullTestName: name, suiteNames: [] }
+      return singleResultMatches(
+        subject(singleRecordRun(record, root)),
+        (only) => only.id === `${relativeFileOf(fileIndex)}#${name}`,
+      )
     },
   )
 
@@ -222,32 +226,34 @@ if (import.meta.vitest !== void 0) {
         composed: [(value) => typeof value !== 'string' && value.fullTestName === undefined, 0.05],
       },
     },
-    (subject, [record, projectRoot]) => {
-      const [only] = subject(singleRecordRun(record, projectRoot))
-      if (record.fullTestName !== undefined) {
-        return only.name === record.fullTestName
-      }
-      return only.name === [...record.suiteNames, record.name].join(' > ').trim()
-    },
+    (subject, [record, projectRoot]) =>
+      singleResultMatches(
+        subject(singleRecordRun(record, projectRoot)),
+        (only) =>
+          only.name === (record.fullTestName !== undefined
+            ? record.fullTestName
+            : [...record.suiteNames, record.name].join(' > ').trim()),
+      ),
   )
 
   it.prop(
     '∀r_TestRecord_≡SkippedIffSkipModeOrState',
     { of: [Records.VitestTestRecord, S.String], subject: interpretVitestTestRun },
-    (subject, [record, projectRoot]) => {
-      const [only] = subject(singleRecordRun(record, projectRoot))
-      const isSkipped = S.is(S.Literals(['skip', 'todo']))
-      return (only.status === 'skipped') === (isSkipped(record.mode) || isSkipped(record.state))
-    },
+    (subject, [record, projectRoot]) =>
+      singleResultMatches(
+        subject(singleRecordRun(record, projectRoot)),
+        (only) => (only.status === 'skipped') === (skippedModes(record.mode) || skippedModes(record.state)),
+      ),
   )
 
   it.prop(
     '∀r_TestRecord_≡FailureMessageIffFailed',
     { of: [Records.VitestTestRecord, S.String], subject: interpretVitestTestRun },
-    (subject, [record, projectRoot]) => {
-      const [only] = subject(singleRecordRun(record, projectRoot))
-      return (only.status === 'failed') === ('failureMessage' in only)
-    },
+    (subject, [record, projectRoot]) =>
+      singleResultMatches(
+        subject(singleRecordRun(record, projectRoot)),
+        (only) => (only.status === 'failed') === ('failureMessage' in only),
+      ),
   )
 
   it.prop(
@@ -260,28 +266,30 @@ if (import.meta.vitest !== void 0) {
         defaulted: [(value) => typeof value !== 'string' && value.durationMs === undefined, 0.05],
       },
     },
-    (subject, [record, projectRoot]) => {
-      const [only] = subject(singleRecordRun(record, projectRoot))
-      const expected = record.durationMs === undefined ? 0 : record.durationMs
-      return only.timeSpentMs === expected
-    },
+    (subject, [record, projectRoot]) =>
+      singleResultMatches(
+        subject(singleRecordRun(record, projectRoot)),
+        (only) => only.timeSpentMs === (record.durationMs === undefined ? 0 : record.durationMs),
+      ),
   )
 
   it.prop(
     '∀f_FileFailure_≡FailedWithTheStatedMessage',
     { of: [Records.VitestFileFailure, S.String], subject: interpretVitestTestRun },
-    (subject, [failure, projectRoot]) => {
-      const [only] = subject({ projectRoot, records: [], fileFailures: [failure] })
-      return only.status === 'failed' && only.failureMessage === failure.message
-    },
+    (subject, [failure, projectRoot]) =>
+      singleResultMatches(
+        subject({ projectRoot, records: [], fileFailures: [failure] }),
+        (only) => only.status === 'failed' && only.failureMessage === failure.message,
+      ),
   )
 
   it.prop(
     '∀f_FileFailure_≡NamedAfterTheFile',
     { of: [Records.VitestFileFailure, S.String], subject: interpretVitestTestRun },
-    (subject, [failure, projectRoot]) => {
-      const [only] = subject({ projectRoot, records: [], fileFailures: [failure] })
-      return only.name === failure.fileName && only.fileName === failure.fileName
-    },
+    (subject, [failure, projectRoot]) =>
+      singleResultMatches(
+        subject({ projectRoot, records: [], fileFailures: [failure] }),
+        (only) => only.name === failure.fileName && only.fileName === failure.fileName,
+      ),
   )
 }
