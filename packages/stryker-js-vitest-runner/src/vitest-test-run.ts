@@ -133,6 +133,7 @@ if (import.meta.vitest !== void 0) {
     readonly fileCase: boolean
     readonly rootSeparator: string
     readonly fileSeparator: string
+    readonly rootTrailing: boolean
     readonly segments: ReadonlyArray<number>
     readonly fileIndex: number
     readonly name: string
@@ -143,8 +144,23 @@ if (import.meta.vitest !== void 0) {
     fileCase: S.Boolean,
     rootSeparator: S.Literals(['\\', '/']),
     fileSeparator: S.Literals(['\\', '/']),
+    rootTrailing: S.Boolean,
     segments: S.NonEmptyArray(S.Int),
     fileIndex: S.Int,
+    name: S.String,
+  }
+
+  type PosixSpelling = {
+    readonly segments: ReadonlyArray<number>
+    readonly fileIndex: number
+    readonly rootTrailing: boolean
+    readonly name: string
+  }
+
+  const PosixSpellingSchema = {
+    segments: S.NonEmptyArray(S.Int),
+    fileIndex: S.Int,
+    rootTrailing: S.Boolean,
     name: S.String,
   }
 
@@ -160,15 +176,23 @@ if (import.meta.vitest !== void 0) {
 
   const relativeFileOf = (index: number): string => `src/math_${index}.test.ts`
 
+  const driveOf = (uppercase: boolean): string => (uppercase ? 'C' : 'c')
+
   const windowsRootOf = (spelling: WindowsSpelling): string =>
-    `${spelling.rootCase ? 'C' : 'c'}:${
+    `${driveOf(spelling.rootCase)}:${
       directoriesOf(spelling.segments).map((dir) => `${spelling.rootSeparator}${dir}`).join('')
-    }`
+    }${spelling.rootTrailing ? spelling.rootSeparator : ''}`
 
   const windowsFileOf = (spelling: WindowsSpelling, suffix: string): string =>
-    `${spelling.fileCase ? 'C' : 'c'}:${
+    `${driveOf(spelling.fileCase)}:${
       directoriesOf(spelling.segments).map((dir) => `${spelling.fileSeparator}${dir}`).join('')
     }${suffix}${spelling.fileSeparator}${relativeFileOf(spelling.fileIndex).replaceAll('/', spelling.fileSeparator)}`
+
+  const posixRootOf = (spelling: PosixSpelling): string =>
+    `/${directoriesOf(spelling.segments).join('/')}${spelling.rootTrailing ? '/' : ''}`
+
+  const posixFileOf = (spelling: PosixSpelling): string =>
+    `${posixRootOf(spelling)}${spelling.rootTrailing ? '' : '/'}${relativeFileOf(spelling.fileIndex)}`
 
   it.prop(
     '∀f_TestRun_≡ProjectRelativeIdAcrossRootSpellings',
@@ -202,16 +226,17 @@ if (import.meta.vitest !== void 0) {
 
   it.prop(
     '∀f_TestRun_≡ProjectRelativePosixId',
-    {
-      of: { segments: S.NonEmptyArray(S.Int), fileIndex: S.Int, name: S.String },
-      subject: interpretVitestTestRun,
-    },
-    (subject, { segments, fileIndex, name }) => {
-      const root = `/${directoriesOf(segments).join('/')}`
-      const record = { fileName: `${root}/${relativeFileOf(fileIndex)}`, name, fullTestName: name, suiteNames: [] }
+    { of: PosixSpellingSchema, subject: interpretVitestTestRun },
+    (subject, spelling) => {
+      const record = {
+        fileName: posixFileOf(spelling),
+        name: spelling.name,
+        fullTestName: spelling.name,
+        suiteNames: [],
+      }
       return singleResultMatches(
-        subject(singleRecordRun(record, root)),
-        (only) => only.id === `${relativeFileOf(fileIndex)}#${name}`,
+        subject(singleRecordRun(record, posixRootOf(spelling))),
+        (only) => only.id === `${relativeFileOf(spelling.fileIndex)}#${spelling.name}`,
       )
     },
   )
